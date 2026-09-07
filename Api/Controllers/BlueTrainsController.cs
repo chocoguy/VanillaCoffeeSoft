@@ -152,6 +152,20 @@ public class BlueTrainsController : ControllerBase
         }
     }
 
+    [HttpGet("Advisory/All")]
+    public async Task<ActionResult<List<TrainAdvisory>>> GetAllAdvisories()
+    {
+        try
+        {
+            return Ok(await _blueTrainsRepository.GetAllActiveAdvisoriesAsync());
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, ex.Message);
+            return Problem();
+        }
+    }
+
     [HttpGet("Advisory/Line/{lineId:int}")]
     public async Task<ActionResult<List<TrainAdvisory>>> GetAdvisoriesByLineId(int lineId)
     {

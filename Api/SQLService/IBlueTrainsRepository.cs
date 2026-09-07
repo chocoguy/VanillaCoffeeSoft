@@ -31,6 +31,9 @@ public interface IBlueTrainsRepository
     Task<IReadOnlyList<TrainAdvisory>?> GetAdvisoriesByTrainNumberAsync(int trainNumber);
 
     Task<IReadOnlyList<TrainAdvisory>> GetSystemwideAdvisoriesAsync();
+
+    /// <summary>Every live advisory, line-scoped and systemwide alike.</summary>
+    Task<IReadOnlyList<TrainAdvisory>> GetAllActiveAdvisoriesAsync();
 }
 
 public class BlueTrainsRepository : IBlueTrainsRepository
@@ -250,7 +253,7 @@ public class BlueTrainsRepository : IBlueTrainsRepository
             SELECT AlertId, StaticRouteId, HeaderText, DescriptionText, FirstSeen
             FROM   Alert
             WHERE  StaticRouteId = @Route AND ClearedAt IS NULL
-            ORDER  BY FirstSeen DESC;
+            ORDER  BY FirstSeen DESC, AlertId;
             """,
             new { Route = route });
 
@@ -278,7 +281,7 @@ public class BlueTrainsRepository : IBlueTrainsRepository
             SELECT AlertId, StaticRouteId, HeaderText, DescriptionText, FirstSeen
             FROM   Alert
             WHERE  ClearedAt IS NULL
-            ORDER  BY FirstSeen DESC;
+            ORDER  BY FirstSeen DESC, AlertId;
             """);
 
         var matches = alerts
@@ -302,12 +305,34 @@ public class BlueTrainsRepository : IBlueTrainsRepository
             SELECT AlertId, StaticRouteId, HeaderText, DescriptionText, FirstSeen
             FROM   Alert
             WHERE  StaticRouteId IS NULL AND ClearedAt IS NULL
-            ORDER  BY FirstSeen DESC;
+            ORDER  BY FirstSeen DESC, AlertId;
             """);
 
         return alerts.Select(a => ToTrainAdvisory(a, ReadOnlyDictionary<string, TrainLine>.Empty)).ToList();
     }
-    
+
+    public async Task<IReadOnlyList<TrainAdvisory>> GetAllActiveAdvisoriesAsync()
+    {
+        using var realtime = OpenRealtime();
+
+        var alerts = (await realtime.QueryAsync<AlertRow>(
+            """
+            SELECT AlertId, StaticRouteId, HeaderText, DescriptionText, FirstSeen
+            FROM   Alert
+            WHERE  ClearedAt IS NULL
+            ORDER  BY FirstSeen DESC, AlertId;
+            """)).ToList();
+
+        if (alerts.Count == 0)
+            return [];
+
+        // Only the route-scoped ones need a line, but the lookup is one small query either way.
+        using var connection = OpenStatic();
+        var linesByRoute = await GetLinesByRouteAsync(connection);
+
+        return alerts.Select(a => ToTrainAdvisory(a, linesByRoute)).ToList();
+    }
+
     private static async Task<Dictionary<string, TrainLine>> GetLinesByRouteAsync(IDbConnection connection)
     {
         var lines = await connection.QueryAsync<LineRow>($"SELECT {LineColumns} FROM Line l;");
