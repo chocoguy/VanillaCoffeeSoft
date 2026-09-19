@@ -1,5 +1,5 @@
 using Api.Helpers;
-using Model.BlueTrains;
+using Google.Protobuf;
 using FeedMessage = TransitRealtime.FeedMessage;
 
 namespace Api.WebDataService;
@@ -9,9 +9,8 @@ public interface IMetraWebData
     Task<bool> GetStaticScheduleZip(string destinationPath, CancellationToken ct = default);
     Task<DateTime?> GetStaticSchedulePublishTime(CancellationToken ct = default);
     Task<FeedMessage?> GetAlerts(CancellationToken ct = default);
-    Task<TripUpdate>? GetTripUpdates();
-    Task<RunPosition>? GetRunPosition(string tripId);
-
+    Task<FeedMessage?> GetTripUpdates(CancellationToken ct = default);
+    Task<FeedMessage?> GetVehiclePositions(CancellationToken ct = default);
 }
 
 
@@ -88,16 +87,27 @@ public class MetraWebData : IMetraWebData
         }
     }
 
-    public async Task<FeedMessage?> GetAlerts(CancellationToken ct = default)
+    public Task<FeedMessage?> GetAlerts(CancellationToken ct = default) =>
+        GetRealtimeFeed("alerts", ct);
+
+    public Task<FeedMessage?> GetTripUpdates(CancellationToken ct = default) =>
+        GetRealtimeFeed("tripUpdates", ct);
+
+    //Served on demand rather than polled: a position is worthless a minute later, so nothing
+    //here is stored. MetraPositionFeedCache is what keeps one Metra call serving every phone.
+    public Task<FeedMessage?> GetVehiclePositions(CancellationToken ct = default) =>
+        GetRealtimeFeed("positions", ct);
+    
+    private async Task<FeedMessage?> GetRealtimeFeed(string path, CancellationToken ct)
     {
         try
         {
             var client = _httpFactory.CreateClient("MetraClientRealTime");
-            using var res = await client.GetAsync("alerts", HttpCompletionOption.ResponseHeadersRead, ct);
+            using var res = await client.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, ct);
 
             if (!res.IsSuccessStatusCode)
             {
-                _logger.LogWarning("M {StatusCode}", res.StatusCode);
+                _logger.LogWarning("Metra {Path} returned {StatusCode}", path, res.StatusCode);
                 return null;
             }
 
@@ -108,20 +118,15 @@ public class MetraWebData : IMetraWebData
         {
             throw;
         }
+        catch (InvalidProtocolBufferException ex)
+        {
+            _logger.LogError(ex, "Metra {Path} returned a payload that is not a GTFS-realtime feed", path);
+            return null;
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, ex.Message);
             return null;
         }
-    }
-
-    public Task<TripUpdate>? GetTripUpdates()
-    {
-        throw new NotImplementedException();
-    }
-
-    public Task<RunPosition>? GetRunPosition(string tripId)
-    {
-        throw new NotImplementedException();
     }
 }

@@ -1,4 +1,5 @@
 using Api.Helpers;
+using Api.Services;
 using Api.SQLService;
 using Api.WebDataService;
 using Microsoft.AspNetCore.Mvc;
@@ -13,17 +14,22 @@ namespace Api.Controllers;
 [Route("api/[controller]")]
 public class AniTrakController : ControllerBase
 {
+    private const int MaxBatchTitles = 100;
     private readonly IAnimeRespository _animeRepository;
     private readonly IMalWebData _malWebData;
+    private readonly IAniListWebData _aniList;
+    private readonly IBatchAnimeSearchService _batchSearch;
     private readonly ILogger<AniTrakController> _logger;
     private readonly IConfiguration _configuration;
 
-    public AniTrakController(IAnimeRespository animeRepository, ILogger<AniTrakController> logger,  IMalWebData malWebData, IConfiguration configuration)
+    public AniTrakController(IAnimeRespository animeRepository, ILogger<AniTrakController> logger,  IMalWebData malWebData, IConfiguration configuration, IBatchAnimeSearchService batchSearch, IAniListWebData aniList)
     {
         _animeRepository = animeRepository;
         _logger = logger;
         _malWebData = malWebData;
         _configuration = configuration;
+        _batchSearch = batchSearch;
+        _aniList = aniList;
     }
 
     [HttpGet("Anime/{aniId}")]
@@ -46,8 +52,10 @@ public class AniTrakController : ControllerBase
     }
 
 
+    //Local first, then AniList, then MAL search
+    //AniList gives us good search results, This route writes no data
     [HttpGet("Anime/search")]
-    public async Task<ActionResult<IEnumerable<Anime>>> SearchAnime(string password, string? q = null, int page = 1, int pageSize = 20)
+    public async Task<ActionResult<IEnumerable<Anime>>> SearchAnime(string password, string? q = null, int page = 1, int pageSize = 20, CancellationToken ct = default)
     {
         try
         {
@@ -62,21 +70,84 @@ public class AniTrakController : ControllerBase
             
             var anime = await _animeRepository.SearchAsync(q, page, pageSize);
 
-            if (anime == null || !anime.Any())
+            if (anime != null && anime.Any())
             {
-                _logger.LogInformation($"Could not find anime for query '{q}', using MAL...");
-                var malAnime = await _malWebData.GetMALAnimeSearch(q);
-
-                if (malAnime == null)
-                    return Problem();
-
-                var translatedAnime = MalDataHelper.MalAnimeSearchToDbAnimeSearch(malAnime);
-                _logger.LogInformation($"Found {translatedAnime.Count()} anime for query '{q}'");
-                return Ok(translatedAnime);
-
+                _logger.LogInformation($"Found {anime.Count()} anime for query '{q}' locally");
+                return Ok(anime);
             }
-            _logger.LogInformation($"Found {anime.Count()} anime for query '{q}'");
-            return Ok(anime);
+            
+            if (string.IsNullOrWhiteSpace(q))
+                return Ok(Array.Empty<Anime>());
+
+            _logger.LogInformation($"Could not find anime for query '{q}' locally, using AniList...");
+            var aniListResults = await _aniList.SearchPageAsync(q, page, pageSize, ct);
+
+            if (aniListResults.Outcome == AniListOutcome.Found)
+            {
+                var resolved = AniListDataHelper.ToAnime(aniListResults.Media);
+                _logger.LogInformation($"Found {resolved.Count} anime for query '{q}' via AniList");
+                return Ok(resolved);
+            }
+
+            _logger.LogInformation($"AniList returned {aniListResults.Outcome} for query '{q}', falling back to MAL...");
+            var malAnime = await _malWebData.GetMALAnimeSearch(q, pageSize, (Math.Max(1, page) - 1) * pageSize, ct);
+
+            if (malAnime == null)
+            {
+                if (aniListResults.Outcome == AniListOutcome.NoMatch)
+                {
+                    _logger.LogInformation($"No anime for query '{q}'");
+                    return Ok(Array.Empty<Anime>());
+                }
+
+                _logger.LogWarning($"Both AniList and MAL failed for query '{q}'");
+                return Problem();
+            }
+
+            var translatedAnime = MalDataHelper.MalAnimeSearchToDbAnimeSearch(malAnime);
+            _logger.LogInformation($"Found {translatedAnime.Count()} anime for query '{q}' via MAL");
+            return Ok(translatedAnime);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return StatusCode(499);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, ex.Message);
+            return Problem();
+        }
+    }
+    
+    [HttpPost("Anime/search/batch")]
+    public async Task<ActionResult<BatchAnimeSearchResponse>> SearchAnimeBatch(
+        [FromBody] BatchAnimeSearchRequest request,
+        [FromQuery] string password,
+        CancellationToken ct)
+    {
+        try
+        {
+            var syncPassword = _configuration.GetSection("SyncPassword").Value;
+
+            if (string.IsNullOrEmpty(syncPassword) || password != syncPassword)
+            {
+                _logger.LogWarning($"Unauthorized batch search");
+                return Unauthorized();
+            }
+
+            if (request?.Titles == null || request.Titles.Count == 0)
+                return BadRequest("Titles is required and must contain at least one title.");
+            
+            if (request.Titles.Count > MaxBatchTitles)
+                return BadRequest($"Too many titles: {request.Titles.Count}. The maximum is {MaxBatchTitles} per request.");
+
+            var response = await _batchSearch.SearchAsync(request.Titles, ct);
+
+            return Ok(response);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return StatusCode(499);
         }
         catch (Exception ex)
         {
@@ -85,8 +156,10 @@ public class AniTrakController : ControllerBase
         }
     }
 
-    [HttpGet("Anime/search/forcemal")]
-    public async Task<ActionResult<IEnumerable<Anime>>> SearchAnimeForceMal(string password, string? q = null, int page = 1, int pageSize = 20)
+    
+    //Like the regular search route, but the local DB is never used
+    [HttpGet("Anime/search/forceweb")]
+    public async Task<ActionResult<IEnumerable<Anime>>> SearchAnimeForceWeb(string password, string? q = null, int page = 1, int pageSize = 20, CancellationToken ct = default)
     {
         try
         {
@@ -95,18 +168,48 @@ public class AniTrakController : ControllerBase
 
             if (string.IsNullOrEmpty(syncPassword) || password != syncPassword)
             {
-                _logger.LogWarning($"Unauthorized MAL Search'");
+                _logger.LogWarning($"Unauthorized web search");
                 return Unauthorized();
             }
+
+            if (string.IsNullOrWhiteSpace(q))
+                return BadRequest("q is required.");
+
+            var aniListResults = await _aniList.SearchPageAsync(q, page, pageSize, ct);
+
+            if (aniListResults.Outcome == AniListOutcome.Found)
+            {
+                var resolved = AniListDataHelper.ToAnime(aniListResults.Media);
+                _logger.LogInformation($"Found {resolved.Count} anime for query '{q}' via AniList");
+                Response.Headers["X-Resolved-Via"] = "AniList";
+                return Ok(resolved);
+            }
+
+            _logger.LogInformation($"AniList returned {aniListResults.Outcome} for query '{q}', falling back to MAL...");
             
-                var malAnime = await _malWebData.GetMALAnimeSearch(q);
+            var malAnime = await _malWebData.GetMALAnimeSearch(q, pageSize, (Math.Max(1, page) - 1) * pageSize, ct);
 
-                if (malAnime == null)
-                    return Problem();
+            if (malAnime == null)
+            {
+                if (aniListResults.Outcome == AniListOutcome.NoMatch)
+                {
+                    _logger.LogInformation($"No anime for query '{q}'");
+                    Response.Headers["X-Resolved-Via"] = "AniList";
+                    return Ok(Array.Empty<Anime>());
+                }
 
-                var translatedAnime = MalDataHelper.MalAnimeSearchToDbAnimeSearch(malAnime);
-                _logger.LogInformation($"Found {translatedAnime.Count()} MAL anime for query '{q}'");
-                return Ok(translatedAnime);
+                _logger.LogWarning($"Both AniList and MAL failed for query '{q}'");
+                return Problem();
+            }
+
+            var translatedAnime = MalDataHelper.MalAnimeSearchToDbAnimeSearch(malAnime);
+            _logger.LogInformation($"Found {translatedAnime.Count()} anime for query '{q}' via MAL");
+            Response.Headers["X-Resolved-Via"] = "MalSearch";
+            return Ok(translatedAnime);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return StatusCode(499);
         }
         catch (Exception ex)
         {

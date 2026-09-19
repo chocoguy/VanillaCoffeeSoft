@@ -67,6 +67,49 @@ namespace Model.AniTrak.DataTransfer;
         
         [JsonPropertyName("num_episodes")]
         public int num_episodes { get; set; }
+
+        // Everything below is detail data that the list endpoints (search, seasonal)
+        // will also return when asked for it via ?fields=. It is absent from a node
+        // whenever the caller did not request it, or MAL has nothing to give, so
+        // every one of these is optional by design — see MalDataHelper.MalNodeToMalAnime.
+        [JsonPropertyName("end_date")]
+        public string? end_date { get; set; }
+
+        [JsonPropertyName("synopsis")]
+        public string? synopsis { get; set; }
+
+        [JsonPropertyName("mean")]
+        public double? mean { get; set; }
+
+        [JsonPropertyName("rank")]
+        public int? rank { get; set; }
+
+        [JsonPropertyName("popularity")]
+        public int? popularity { get; set; }
+
+        [JsonPropertyName("num_list_users")]
+        public int? num_list_users { get; set; }
+
+        [JsonPropertyName("nsfw")]
+        public string? nsfw { get; set; }
+
+        [JsonPropertyName("status")]
+        public string? status { get; set; }
+
+        [JsonPropertyName("source")]
+        public string? source { get; set; }
+
+        [JsonPropertyName("average_episode_duration")]
+        public int? average_episode_duration { get; set; }
+
+        [JsonPropertyName("broadcast")]
+        public MAL_Broadcast? broadcast { get; set; }
+
+        [JsonPropertyName("genres")]
+        public List<MAL_Genre>? genres { get; set; }
+
+        [JsonPropertyName("studios")]
+        public List<Studio>? studios { get; set; }
     }
 
     public class MAL_Picture
@@ -236,21 +279,29 @@ namespace Model.AniTrak.DataTransfer;
         public int num_list_users { get; set; }
     }
 
+    // MAL quotes these counts for most anime and sends them unquoted for others — both were
+    // seen in one seasonal sync. Without the converter the unquoted form throws and takes the
+    // entire record with it, so the anime cannot be stored at all.
     public class MAL_Status
     {
         [JsonPropertyName("watching")]
+        [JsonConverter(typeof(StringOrNumberJsonConverter))]
         public string watching { get; set; }
 
         [JsonPropertyName("completed")]
+        [JsonConverter(typeof(StringOrNumberJsonConverter))]
         public string completed { get; set; }
 
         [JsonPropertyName("on_hold")]
+        [JsonConverter(typeof(StringOrNumberJsonConverter))]
         public string on_hold { get; set; }
 
         [JsonPropertyName("dropped")]
+        [JsonConverter(typeof(StringOrNumberJsonConverter))]
         public string dropped { get; set; }
 
         [JsonPropertyName("plan_to_watch")]
+        [JsonConverter(typeof(StringOrNumberJsonConverter))]
         public string plan_to_watch { get; set; }
     }
 

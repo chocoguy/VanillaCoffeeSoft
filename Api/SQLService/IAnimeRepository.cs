@@ -19,7 +19,9 @@ public interface IAnimeRespository
     Task<IEnumerable<Anime>?> SearchAsync(string? query = null, int page = 1, int pageSize = 20);
     Task<IEnumerable<Anime>?> GetSeasonalAsync(int year, string season);
     Task<IEnumerable<int>> GetStaleMalIdsAsync(DateTime olderThan);
-    Task<int?> AddEditAsync(MAL_Anime malAnime);
+    Task<IReadOnlyDictionary<string, Anime>> FindLocalMatchesAsync(IReadOnlyCollection<string> titles);
+    Task<Anime?> GetByMalIdAsync(int malId);
+    Task<int?> AddEditAsync(MAL_Anime malAnime, bool partial = false);
     Task<bool> CheckIfExists(int id);
 }
 
@@ -145,7 +147,11 @@ WHERE a.AnimeId = @Id;";
             {
                 whereClause = "WHERE f.AnimeFTSReaL MATCH @SearchQuery";
                 parameters.Add("SearchQuery", matchExpression);
-                orderBy = "ORDER BY f.rank DESC, a.Title";
+
+                // FTS5 rank is bm25: negative, and MORE negative means a BETTER match.
+                // Ascending is therefore best-first — "ORDER BY f.rank DESC" was putting
+                // the worst match on page one.
+                orderBy = "ORDER BY f.rank, a.Title";
             }
             
             var sql = $@"
@@ -252,22 +258,113 @@ ORDER BY (a.MalWatching + a.MalCompleted + a.MalOnHold + a.MalDropped + a.MalPla
             return Enumerable.Empty<int>();
         }
     }
+    
+    private const string TopMatchSql = @"
+SELECT
+    a.animeid, a.MalId, a.title, a.titleshort, a.titleromanized, a.titlekana,
+    a.year, a.EpisodeCount, a.synopsis, a.poster, a.malscore,
+    s.SeasonId, s.Name,
+    mt.MediaTypeId, mt.Name
+FROM Anime a
+         INNER JOIN Season s ON a.SeasonKey = s.SeasonId
+         INNER JOIN MediaType mt ON a.MediaTypeKey = mt.MediaTypeId
+         INNER JOIN AnimeFTSReal f ON a.AnimeId = f.rowid
+WHERE f.AnimeFTSReal MATCH @SearchQuery
+ORDER BY f.rank, a.Title
+LIMIT 1;";
 
-    public async Task<int?> AddEditAsync(MAL_Anime malAnime)
+    public async Task<IReadOnlyDictionary<string, Anime>> FindLocalMatchesAsync(IReadOnlyCollection<string> titles)
+    {
+        var matches = new Dictionary<string, Anime>(StringComparer.OrdinalIgnoreCase);
+
+        if (titles == null || titles.Count == 0)
+            return matches;
+
+        try
+        {
+            using var connection = _dbConnection.CreateConnection();
+            connection.Open();
+
+            foreach (var title in titles)
+            {
+                var matchExpression = ToFtsMatchExpression(title);
+
+                if (matchExpression == null || matches.ContainsKey(title))
+                    continue;
+
+                var hit = (await connection.QueryAsync<Anime, Season, MediaType, Anime>(
+                    TopMatchSql,
+                    (animeItem, season, mediaType) =>
+                    {
+                        if (season != null && season.SeasonId != 0)
+                            animeItem.Season = season;
+                        if (mediaType != null && mediaType.MediaTypeId != 0)
+                            animeItem.MediaType = mediaType;
+                        return animeItem;
+                    },
+                    new { SearchQuery = matchExpression },
+                    splitOn: "SeasonId,MediaTypeId")).FirstOrDefault();
+
+                if (hit != null)
+                    matches[title] = hit;
+            }
+
+            return matches;
+        }
+        catch (Exception ex)
+        {
+            // A dead database must not silently look like "nothing matched locally", which
+            // would send the entire batch to MAL. Let the caller turn this into a 500.
+            _logger.LogError(ex, ex.Message);
+            throw;
+        }
+    }
+
+    public async Task<Anime?> GetByMalIdAsync(int malId)
+    {
+        var animeId = await GetAnimeIdByMalIdAsync(malId);
+        return animeId == null ? null : await GetByIdAsync(animeId.Value);
+    }
+
+    private async Task<int?> GetAnimeIdByMalIdAsync(int malId)
     {
         try
         {
             using var connection = _dbConnection.CreateConnection();
             connection.Open();
+
+            return await connection.QuerySingleOrDefaultAsync<int?>(
+                "SELECT AnimeId FROM Anime WHERE MalId = @MalId;", new { MalId = malId });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, ex.Message);
+            return null;
+        }
+    }
+
+    public async Task<int?> AddEditAsync(MAL_Anime malAnime, bool partial = false)
+    {
+        try
+        {
+            var existingId = await GetAnimeIdByMalIdAsync(malAnime.id);
+
+            // Partial data never overwrites a row that is already here: the local record
+            // may have come from the full detail endpoint, and search-node data would be
+            // a downgrade. The caller still gets the id, so the lookup counts as a hit.
+            if (partial && existingId != null)
+                return existingId;
+
+            using var connection = _dbConnection.CreateConnection();
+            connection.Open();
             using var transaction = connection.BeginTransaction();
 
             var now = DateTime.UtcNow;
-
-            AniTrakDictionary.D_Season.TryGetValue(malAnime.start_season?.season ?? "", out var seasonKey);
-            AniTrakDictionary.D_AirDay.TryGetValue(malAnime.broadcast?.day_of_the_week ?? "", out var airDayKey);
-            AniTrakDictionary.D_MediaType.TryGetValue(malAnime.media_type ?? "", out var mediaTypeKey);
-            AniTrakDictionary.D_OriginalSource.TryGetValue(malAnime.source ?? "", out var originalSourceKey);
-            AniTrakDictionary.D_Nsfw.TryGetValue(malAnime.nsfw ?? "", out var nsfwKey);
+            var seasonKey = AniTrakDictionary.ResolveSeasonId(malAnime.start_season?.season);
+            var airDayKey = AniTrakDictionary.ResolveAirDayId(malAnime.broadcast?.day_of_the_week);
+            var mediaTypeKey = AniTrakDictionary.ResolveMediaTypeId(malAnime.media_type);
+            var originalSourceKey = AniTrakDictionary.ResolveOriginalSourceId(malAnime.source);
+            var nsfwKey = AniTrakDictionary.ResolveNsfwId(malAnime.nsfw);
 
             var parameters = new
             {
@@ -297,21 +394,20 @@ ORDER BY (a.MalWatching + a.MalCompleted + a.MalOnHold + a.MalDropped + a.MalPla
                 MalPlanToWatch = ParseMalCount(malAnime.statistics?.status?.plan_to_watch),
                 Poster = malAnime.main_picture?.large ?? malAnime.main_picture?.medium,
                 EpisodeLength = malAnime.average_episode_duration,
-                LastSynced = now,
+
+                // NULL for partial rows on purpose: GetStaleMalIdsAsync already treats a
+                // NULL LastSynced as stale, so the nightly StaleRecordSyncService upgrades
+                // the row to full detail without this route spending a second MAL call now.
+                LastSynced = partial ? (DateTime?)null : now,
                 LastModified = now
             };
 
             int animeId;
-            var exists = await CheckIfExists(malAnime.id);
 
-            if (exists)
+            if (existingId != null)
             {
-                animeId = await connection.QuerySingleAsync<int>(
-                    "SELECT AnimeId FROM Anime WHERE MalId = @MalId;", new { MalId = malAnime.id }, transaction);
-
-                // AnimeFTSReal is an external-content FTS5 table: the row must be
-                // removed from the index while it still matches the Anime content,
-                // i.e. BEFORE the UPDATE below, or FTS5 reports index corruption.
+                animeId = existingId.Value;
+                
                 await connection.ExecuteAsync(
                     "DELETE FROM AnimeFTSReal WHERE rowid = @Id;", new { Id = animeId }, transaction);
 
@@ -442,10 +538,7 @@ SELECT last_insert_rowid();";
             }
         }
     }
-
-    // FTS5 treats ", :, -, AND, etc. as query syntax, so raw user input like
-    // "Re:Zero" is a syntax error. Quoting each whitespace-separated token
-    // (with embedded quotes doubled) makes the input match literally.
+    
     private static string? ToFtsMatchExpression(string? query)
     {
         if (string.IsNullOrWhiteSpace(query))

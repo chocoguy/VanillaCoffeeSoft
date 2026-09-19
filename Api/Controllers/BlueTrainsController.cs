@@ -1,3 +1,4 @@
+using Api.Services;
 using Api.SQLService;
 using Microsoft.AspNetCore.Mvc;
 using Model.BlueTrains.ConsumerDataTransfer;
@@ -8,12 +9,20 @@ namespace Api.Controllers;
 [Route("api/[controller]")]
 public class BlueTrainsController : ControllerBase
 {
+    private const int DefaultBoardLimit = 20;
+    private const int MaxBoardLimit = 100;
+
     private readonly IBlueTrainsRepository _blueTrainsRepository;
+    private readonly ILiveTrainPositionService _livePositions;
     private readonly ILogger<BlueTrainsController> _logger;
 
-    public BlueTrainsController(IBlueTrainsRepository blueTrainsRepository, ILogger<BlueTrainsController> logger)
+    public BlueTrainsController(
+        IBlueTrainsRepository blueTrainsRepository,
+        ILiveTrainPositionService livePositions,
+        ILogger<BlueTrainsController> logger)
     {
         _blueTrainsRepository = blueTrainsRepository;
+        _livePositions = livePositions;
         _logger = logger;
     }
 
@@ -186,8 +195,7 @@ public class BlueTrainsController : ControllerBase
         }
     }
     
-    // Matched by scanning advisory text for the run number ("train 145", "Train #2156",
-    // "#1296"), since the feed has no structured trip reference on alerts.
+
     [HttpGet("Advisory/TrainNumber/{trainNumber:int}")]
     public async Task<ActionResult<List<TrainAdvisory>>> GetAdvisoriesByTrainNumber(int trainNumber)
     {
@@ -222,8 +230,129 @@ public class BlueTrainsController : ControllerBase
         }
     }
 
-    // Route/query dates name a service day, never an instant, so the clock part is dropped
-    // before it can shift the day across a time zone.
+   //pull every 30 seconds
+    [HttpGet("Train/{trainId:int}/Live")]
+    public async Task<ActionResult<LiveTrain>> GetLiveTrainById(int trainId, [FromQuery] DateTime? date = null)
+    {
+        try
+        {
+            var train = await _blueTrainsRepository.GetLiveTrainAsync(trainId, ToServiceDate(date));
+
+            if (train == null)
+                return NotFound();
+
+            return Ok(train);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, ex.Message);
+            return Problem();
+        }
+    }
+    
+    [HttpGet("TrainStation/{stationId:int}/Live")]
+    public async Task<ActionResult<List<LiveDeparture>>> GetLiveDeparturesByStationId(
+        int stationId, [FromQuery] int limit = DefaultBoardLimit)
+    {
+        try
+        {
+            var departures = await _blueTrainsRepository.GetLiveDeparturesAsync(
+                stationId, Math.Clamp(limit, 1, MaxBoardLimit));
+            
+            if (departures == null)
+                return NotFound();
+
+            return Ok(departures);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, ex.Message);
+            return Problem();
+        }
+    }
+
+    [HttpGet("Line/{lineId:int}/Live")]
+    public async Task<ActionResult<List<LiveTrain>>> GetLiveTrainsByLineId(int lineId)
+    {
+        try
+        {
+            var trains = await _blueTrainsRepository.GetLiveTrainsByLineAsync(lineId);
+            
+            if (trains == null)
+                return NotFound();
+
+            return Ok(trains);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, ex.Message);
+            return Problem();
+        }
+    }
+    
+    [HttpGet("Live/Status")]
+    public async Task<ActionResult<LiveStatus>> GetLiveStatus()
+    {
+        try
+        {
+            return Ok(await _blueTrainsRepository.GetLiveStatusAsync());
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, ex.Message);
+            return Problem();
+        }
+    }
+
+    //Nothing stored in DB for this route
+    [HttpGet("Live/Positions")]
+    public async Task<ActionResult<List<LiveTrainPosition>>> GetLivePositions(CancellationToken ct)
+    {
+        try
+        {
+            return Ok(await _livePositions.GetPositionsAsync(null, ct));
+        }
+        catch (MetraFeedUnavailableException ex)
+        {
+            _logger.LogWarning(ex, ex.Message);
+            return Problem(
+                detail: "The Metra positions feed is currently unavailable.",
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, ex.Message);
+            return Problem();
+        }
+    }
+
+    [HttpGet("Line/{lineId:int}/Positions")]
+    public async Task<ActionResult<List<LiveTrainPosition>>> GetLivePositionsByLineId(
+        int lineId, CancellationToken ct)
+    {
+        try
+        {
+            var positions = await _livePositions.GetPositionsAsync(lineId, ct);
+            
+            if (positions == null)
+                return NotFound();
+
+            return Ok(positions);
+        }
+        catch (MetraFeedUnavailableException ex)
+        {
+            _logger.LogWarning(ex, ex.Message);
+            return Problem(
+                detail: "The Metra positions feed is currently unavailable.",
+                statusCode: StatusCodes.Status503ServiceUnavailable);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, ex.Message);
+            return Problem();
+        }
+    }
+    
     private static DateOnly? ToServiceDate(DateTime? value) =>
         value.HasValue ? DateOnly.FromDateTime(value.Value) : null;
 }

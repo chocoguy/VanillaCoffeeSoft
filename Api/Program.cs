@@ -38,9 +38,15 @@ builder.Services.AddScoped<IBlueTrainsStaticImportRepository, BlueTrainsStaticIm
 builder.Services.AddScoped<IBlueTrainsRealtimeRepository, BlueTrainsRealtimeRepository>();
 builder.Services.AddScoped<IMalWebData, MalWebData>();
 builder.Services.AddScoped<IMetraWebData, MetraWebData>();
+builder.Services.AddScoped<ILiveTrainPositionService, LiveTrainPositionService>();
+builder.Services.AddScoped<IBatchAnimeSearchService, BatchAnimeSearchService>();
+builder.Services.AddScoped<IAniListWebData, AniListWebData>();
+builder.Services.AddScoped<IAnimeTitleResolver, AnimeTitleResolver>();
 builder.Services.AddHostedService<StaleRecordSyncService>();
+builder.Services.AddHostedService<SeasonalSyncService>();
 builder.Services.AddHostedService<BlueTrainsStaticSyncService>();
 builder.Services.AddHostedService<BlueTrainsRealtimeSyncService>();
+builder.Services.AddHostedService<BlueTrainsRetentionService>();
 
 builder.Services.AddOpenApi();
 builder.Services.AddControllers()
@@ -52,7 +58,22 @@ builder.Services.AddControllers()
 builder.Services.AddHttpClient(
     "MalClient",
     client =>
-    {client.BaseAddress = new Uri("https://api.myanimelist.net/v2/"); client.DefaultRequestHeaders.Add("X-MAL-CLIENT-ID", malApiKey);}
+    {
+        client.BaseAddress = new Uri("https://api.myanimelist.net/v2/");
+        client.DefaultRequestHeaders.Add("X-MAL-CLIENT-ID", malApiKey);
+        client.Timeout = TimeSpan.FromSeconds(15);
+    }
+);
+
+builder.Services.AddHttpClient(
+    "AniListClient",
+    client =>
+    {
+        client.BaseAddress = new Uri(
+            builder.Configuration.GetValue("AniList:BaseUrl", "https://graphql.anilist.co")!);
+        client.DefaultRequestHeaders.Add("Accept", "application/json");
+        client.Timeout = TimeSpan.FromSeconds(20);
+    }
 );
 
 builder.Services.AddHttpClient(
@@ -82,6 +103,34 @@ builder.Services.AddSingleton<IAniTrakDbConnectionFactory, AniTrakDbConnectionFa
 builder.Services.AddSingleton<IWindyPointsDbConnectionFactory, WindyPointsDbConnectionFactory>();
 builder.Services.AddSingleton<IBlueTrainsStaticDbConnectionFactory, BlueTrainsStaticDbConnectionFactory>();
 builder.Services.AddSingleton<IBlueTrainsRealtimeDbConnectionFactory, BlueTrainsRealtimeDbConnectionFactory>();
+
+builder.Services.AddSingleton<IMetraPositionFeed, MetraPositionFeedCache>();
+builder.Services.AddKeyedSingleton<IUpstreamRequestGate>("mal", (sp, _) =>
+    new UpstreamRequestGate(
+        new UpstreamGateOptions
+        {
+            Name = "MAL",
+            MinInterval = TimeSpan.FromMilliseconds(
+                builder.Configuration.GetValue("Mal:MinRequestIntervalMs", 500)),
+            Cooldown = TimeSpan.FromSeconds(
+                builder.Configuration.GetValue("Mal:CooldownSeconds", 60))
+        },
+        sp.GetRequiredService<ILogger<UpstreamRequestGate>>()));
+
+builder.Services.AddKeyedSingleton<IUpstreamRequestGate>("anilist", (sp, _) =>
+    new UpstreamRequestGate(
+        new UpstreamGateOptions
+        {
+            Name = "AniList",
+            MinInterval = TimeSpan.FromMilliseconds(
+                builder.Configuration.GetValue("AniList:MinRequestIntervalMs", 350)),
+            MaxPerWindow = builder.Configuration.GetValue("AniList:MaxPerWindow", 28),
+            Window = TimeSpan.FromSeconds(
+                builder.Configuration.GetValue("AniList:WindowSeconds", 60)),
+            Cooldown = TimeSpan.FromSeconds(
+                builder.Configuration.GetValue("AniList:CooldownSeconds", 60))
+        },
+        sp.GetRequiredService<ILogger<UpstreamRequestGate>>()));
 
 builder.Services.AddRateLimiter(options =>
 {

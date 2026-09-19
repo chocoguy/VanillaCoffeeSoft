@@ -4,7 +4,6 @@ public class LivePrediction
 {
 	public string StaticTripId {get;set;}
 	public string ServiceDate {get;set;}
-	public int? RunKey {get;set;}
 	public string? StaticRouteId {get;set;}
 	public long FeedTimestamp {get;set;}
 	public int StopSequence {get;set;}

@@ -67,13 +67,43 @@ public static class GtfsDateTimeHelper
     }
 
     
-    //Service date + service seconds → UTC instant
-    public static DateTime ComposeUtcInstant(DateOnly serviceDate, int departureSeconds)
+    //Start of a GTFS service day, as a UTC instant.
+    //
+    //Anchored at LOCAL NOON minus 12 hours, not at local midnight — that is what GTFS
+    //specifies, and the two only coincide on days without a DST transition. Chicago's
+    //fall-back day is 25 hours long, so noon minus 12 *elapsed* hours is 01:00 local;
+    //spring-forward lands on 23:00 the previous day. Do not "correct" this to midnight:
+    //Stop.DepartureSeconds and TripUpdateStop.PredictedSeconds are both measured from
+    //this origin, so re-anchoring either side injects an hour of phantom delay twice a year.
+    //
+    //Both directions go through here so the two can never drift apart.
+    public static DateTime ServiceDayStartUtc(DateOnly serviceDate)
     {
         var localNoon = serviceDate.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Unspecified);
-        var utcNoon = TimeZoneInfo.ConvertTimeToUtc(localNoon, MetraTimeZone);
-        return utcNoon.AddHours(-12).AddSeconds(departureSeconds);
+        return TimeZoneInfo.ConvertTimeToUtc(localNoon, MetraTimeZone).AddHours(-12);
     }
+
+    //Service date + service seconds → UTC instant
+    public static DateTime ComposeUtcInstant(DateOnly serviceDate, int departureSeconds) =>
+        ServiceDayStartUtc(serviceDate).AddSeconds(departureSeconds);
+
+    //UTC instant → seconds since the start of that service day. Inverse of ComposeUtcInstant.
+    //
+    //Returns long, not int: the realtime feed carries absolute epochs, and a trip whose
+    //start_date is wrong would silently WRAP through an unchecked int cast rather than
+    //producing an obviously bogus number the caller can reject. Values legitimately go
+    //negative (a prediction before the service-day origin) and legitimately exceed
+    //MaxServiceSeconds (a badly delayed late-night train), so this does not clamp.
+    public static long ToServiceDaySeconds(DateOnly serviceDate, long epochSeconds) =>
+        epochSeconds - ToEpochSeconds(ServiceDayStartUtc(serviceDate));
+
+    //Same, but reusing an anchor the caller already computed — the poller resolves a few
+    //thousand stops per cycle against a handful of service dates.
+    public static long ToServiceDaySeconds(DateTime serviceDayStartUtc, long epochSeconds) =>
+        epochSeconds - ToEpochSeconds(serviceDayStartUtc);
+
+    private static long ToEpochSeconds(DateTime utc) =>
+        new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeSeconds();
 
 
     public static DateOnly TodayInChicago(DateTime utcNow)

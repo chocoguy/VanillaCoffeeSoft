@@ -9,17 +9,72 @@
 <body>
     <main>
         <h1>VanillaCoffeeSoft</h1>
-        <p class="tagline">Anime tracking API</p>
+        <p class="tagline">Anime, trains, and rewards — one backend</p>
 
         <section>
-            <h2>Endpoints</h2>
+            <h2>AniTrak <span class="hint">/api/AniTrak</span></h2>
+            <p class="hint">Routes marked 🔒 require <code>?password=</code>.</p>
             <ul>
-                <li><code>GET /api/AniTrak/Anime/{id}</code> — anime by id</li>
-                <li><code>GET /api/AniTrak/Anime/search?q=...</code> — search (falls back to MAL)</li>
-                <li><code>GET /api/AniTrak/Anime/seasonal</code> — current season</li>
-                <li><code>GET /api/AniTrak/Anime/{malId}/recommendations</code> — recommendations</li>
-                <li><code>GET /api/AniTrak/Anime/{malId}/related</code> — related anime</li>
-                <li><code>GET /api/AniTrak/Anime/{malId}/pictures</code> — pictures</li>
+                <li><code>GET Anime/{id}</code> — anime by internal id</li>
+                <li><code>GET Anime/search?q=</code> 🔒 — local, then AniList, then MAL</li>
+                <li><code>GET Anime/search/forceweb?q=</code> 🔒 — skip the local database, ask the web</li>
+                <li><code>POST Anime/search/batch</code> 🔒 — resolve up to 100 titles, syncing new ones</li>
+                <li><code>GET Anime/seasonal</code> — current season</li>
+                <li><code>GET Anime/{malId}/sync</code> 🔒 — fetch from MAL and store</li>
+                <li><code>GET Anime/{malId}/recommendations</code> 🔒</li>
+                <li><code>GET Anime/{malId}/related</code> 🔒</li>
+                <li><code>GET Anime/{malId}/pictures</code> 🔒</li>
+            </ul>
+        </section>
+
+        <section>
+            <h2>BlueTrains <span class="hint">/api/BlueTrains</span></h2>
+            <p class="hint">Metra schedules and realtime. Dates name a service day.</p>
+            <ul>
+                <li><code>GET Train/{trainId}?date=</code> — one run with every stop</li>
+                <li><code>GET Train/{lineId}/{day}</code> — every train on a line that day</li>
+                <li><code>GET TrainStation/{id}</code> — station</li>
+                <li><code>GET TrainStation/Line/{lineId}</code> — stations on a line</li>
+                <li><code>GET Line/{lineId}</code> — line</li>
+                <li><code>GET Line/All</code> — all lines</li>
+                <li><code>GET Advisory/{advisoryId}</code> — advisory</li>
+                <li><code>GET Advisory/All</code> — all active advisories</li>
+                <li><code>GET Advisory/Line/{lineId}</code> — advisories for a line</li>
+                <li><code>GET Advisory/System</code> — systemwide advisories</li>
+                <li><code>GET Advisory/TrainNumber/{n}</code> — advisories mentioning a run</li>
+            </ul>
+            <h3>Live</h3>
+            <ul>
+                <li><code>GET Train/{trainId}/Live?date=</code> — predictions for one run</li>
+                <li><code>GET TrainStation/{id}/Live?limit=</code> — departure board</li>
+                <li><code>GET Line/{lineId}/Live</code> — every tracked train on a line</li>
+                <li><code>GET Live/Positions</code> — where trains are right now</li>
+                <li><code>GET Line/{lineId}/Positions</code> — positions, one line</li>
+                <li><code>GET Live/Status</code> — feed health and staleness</li>
+            </ul>
+        </section>
+
+        <section>
+            <h2>WindyPoints <span class="hint">/api/WindyPoints</span></h2>
+            <ul>
+                <li><code>GET CreditCard/{cardId}</code> — card</li>
+                <li><code>GET CreditCard/search?q=</code> — search cards</li>
+                <li><code>GET CreditCard/{cardId}/cashbackrates</code> — cashback rates</li>
+                <li><code>GET CreditCard/{cardId}/pointrates</code> — point rates</li>
+                <li><code>GET Issuers</code> — all issuers</li>
+                <li><code>GET Networks</code> — all networks</li>
+                <li><code>GET Merchants</code> — all merchants</li>
+                <li><code>GET SpendCategories</code> — all spend categories</li>
+            </ul>
+        </section>
+
+        <section>
+            <h2>Notes</h2>
+            <ul>
+                <li>Dates are RFC 3339 UTC (<code>2026-07-06T00:00:00Z</code>).</li>
+                <li>60 requests per minute per IP; over that returns <code>429</code>.</li>
+                <li><code>404</code> means the parent is unknown; <code>[]</code> means it has nothing right now.</li>
+                <li><code>GET /api/version</code> — version probe.</li>
             </ul>
         </section>
 

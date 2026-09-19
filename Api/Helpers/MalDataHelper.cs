@@ -9,8 +9,14 @@ public class MalDataHelper
     {
         List<Anime> translatedAnime = new List<Anime>();
         
+        if (malAnimeSearch?.data == null)
+            return translatedAnime;
+
         foreach (var m in malAnimeSearch.data)
         {
+            if (m?.node == null)
+                continue;
+
             if (m.node.num_episodes != 0)
             {
                 translatedAnime.Add(MalNodeToAnime(m.node));   
@@ -124,6 +130,39 @@ public class MalDataHelper
     }
 
 
+    /// <summary>
+    /// Reshapes a search node into the detail shape the repository writes from. Whatever
+    /// MAL chose not to return on a list endpoint simply stays null/0 here, which is why
+    /// rows built this way are written as partial and left for the nightly sync to finish.
+    /// </summary>
+    public static MAL_Anime MalNodeToMalAnime(MAL_Node node)
+    {
+        return new MAL_Anime
+        {
+            id = node.id,
+            title = node.title,
+            main_picture = node.main_picture,
+            alternative_titles = node.alternative_titles,
+            start_date = node.start_date,
+            end_date = node.end_date,
+            synopsis = node.synopsis,
+            mean = node.mean ?? 0,
+            rank = node.rank ?? 0,
+            popularity = node.popularity ?? 0,
+            num_list_users = node.num_list_users ?? 0,
+            nsfw = node.nsfw,
+            media_type = node.media_type,
+            status = node.status,
+            genres = node.genres,
+            num_episodes = node.num_episodes,
+            start_season = node.start_season,
+            broadcast = node.broadcast,
+            source = node.source,
+            average_episode_duration = node.average_episode_duration ?? 0,
+            studios = node.studios
+        };
+    }
+
     public static Anime MalNodeToAnime(MAL_Node node)
     {
         if (node == null)
@@ -137,11 +176,15 @@ public class MalDataHelper
             TitleRomanized = node.alternative_titles?.en,
             TitleKana = node.alternative_titles?.ja,
             EpisodeCount = node.num_episodes,
-            Year = node.start_season?.year ?? 2002,
+            Year = ResolveYear(node),
             OnAir = DateTimeHelper.ParseFlexible(node.start_date) ?? default,
             Season = ResolveSeason(node),
             Poster = node.main_picture?.large ?? node.main_picture?.medium,
             MediaType = ResolveMediaType(node.media_type),
+            Synopsis = node.synopsis,
+            MalScore = node.mean ?? 0,
+            MalRank = node.rank ?? 0,
+
             LastSynced = DateTime.UtcNow,
         };
  
@@ -171,30 +214,25 @@ public class MalDataHelper
     }
 
 
+    // MAL omits start_season for movies, OVAs and anything unannounced
     private static Season ResolveSeason(MAL_Node node)
     {
-        
-        
-        AniTrakDictionary.D_Season.TryGetValue(node.start_season.season, out int resolvedSeasonId);
+        var seasonName = node.start_season?.season;
 
         Season newSeason = new();
-        newSeason.Name = node.start_season.season;
-        newSeason.SeasonId = resolvedSeasonId;
-        
+        newSeason.Name = seasonName ?? "unknown";
+        newSeason.SeasonId = AniTrakDictionary.ResolveSeasonId(seasonName);
+
         return newSeason;
 
     }
 
-    private static MediaType ResolveMediaType(string malMediaType)
+    private static MediaType ResolveMediaType(string? malMediaType)
     {
-        AniTrakDictionary.D_MediaType.TryGetValue(malMediaType, out int resolvedMediaTypeId);
-        
-        
         MediaType newMediaType = new();
-        newMediaType.Name = malMediaType;
-        newMediaType.MediaTypeId = resolvedMediaTypeId;
-        
-        
+        newMediaType.Name = malMediaType ?? "unknown";
+        newMediaType.MediaTypeId = AniTrakDictionary.ResolveMediaTypeId(malMediaType);
+
         return newMediaType;
 
     }
