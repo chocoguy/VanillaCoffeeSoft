@@ -8,6 +8,7 @@
 
     <ItemGroup>
       <Folder Include="DatabaseDefinitions\BlueTrainsDB\ReferenceData\" />
+      <Folder Include="DatabaseDefinitions\Shareables\" />
     </ItemGroup>
 
 </Project>

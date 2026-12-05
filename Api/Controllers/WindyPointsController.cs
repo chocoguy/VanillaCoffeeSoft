@@ -45,7 +45,7 @@ public class WindyPointsController : ControllerBase
         {
             var cards = await _windyPointsRepository.SearchCreditCardsAsync(q, page, pageSize);
 
-            _logger.LogInformation($"Found {cards.Count()} credit cards for query '{q}'");
+            _logger.LogInformation($"Found {cards.Count()} credit cards");
             return Ok(cards);
         }
         catch (Exception ex)

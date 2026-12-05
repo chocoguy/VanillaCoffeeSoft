@@ -36,15 +36,15 @@ Two things that look like dates but are **not** instants:
 ### Authentication
 
 There is no user auth. A handful of AniTrak routes that reach upstream providers or write
-to the database require a shared secret passed as a **query string** parameter:
+to the database require a shared secret passed in a request header:
 
 ```
-?password=<SyncPassword>
+X-Sync-Password: <SyncPassword>
 ```
 
 A wrong or missing password returns `401 Unauthorized` with no body. Every other route on
-the API is open. Because the secret travels in the URL, keep it out of client-side code in
-anything you ship publicly — proxy those routes through your own server.
+the API is open. Keep the secret out of client-side code in anything you ship publicly —
+proxy those routes through your own server.
 
 ### Rate limiting
 
@@ -63,7 +63,7 @@ be slower rather than rejected.
 | --- | --- |
 | `200` | Success. An empty JSON array is a valid success — see below. |
 | `400` | Bad request (missing `q`, empty or oversized batch). |
-| `401` | Missing/incorrect `password` on a protected route. |
+| `401` | Missing/incorrect `X-Sync-Password` header on a protected route. |
 | `404` | The addressed entity does not exist. |
 | `429` | Rate limited. |
 | `499` | Client cancelled the request (non-standard, used on cancellation). |
@@ -94,7 +94,6 @@ Writes nothing.
 
 | Param | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `password` | string | — | Required |
 | `q` | string | null | Omitted/blank returns `[]` when local has nothing |
 | `page` | int | 1 | |
 | `pageSize` | int | 20 | |
@@ -120,10 +119,11 @@ Resolve up to **100 titles** in one call. This is the route to use when importin
 it batches AniList queries via GraphQL aliasing (many titles per HTTP request) and syncs
 confident matches into the local database.
 
-`password` is a query parameter; the titles go in the body.
+The password goes in the `X-Sync-Password` header; the titles go in the body.
 
 ```http
-POST /api/AniTrak/Anime/search/batch?password=...
+POST /api/AniTrak/Anime/search/batch
+X-Sync-Password: ...
 Content-Type: application/json
 
 { "titles": ["Frieren", "Bocchi the Rock!", "not a real show"] }
@@ -592,7 +592,7 @@ missing data.
 ### Importing a watch list
 
 ```
-POST /api/AniTrak/Anime/search/batch?password=...   // ≤100 titles per call
+POST /api/AniTrak/Anime/search/batch   // X-Sync-Password header, ≤100 titles per call
 ```
 
 Collect every result whose `source` is `Unavailable`, wait, and resend just those. Store

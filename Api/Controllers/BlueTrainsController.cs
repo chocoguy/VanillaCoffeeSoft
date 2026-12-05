@@ -5,6 +5,8 @@ using Model.BlueTrains.ConsumerDataTransfer;
 
 namespace Api.Controllers;
 
+//BlueTrains is disabled: [NonController] keeps these routes from being mapped.
+[NonController]
 [ApiController]
 [Route("api/[controller]")]
 public class BlueTrainsController : ControllerBase

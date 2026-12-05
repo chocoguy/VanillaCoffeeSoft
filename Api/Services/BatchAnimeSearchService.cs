@@ -156,7 +156,7 @@ public sealed class BatchAnimeSearchService : IBatchAnimeSearchService
 
         if (malAnime == null)
         {
-            _logger.LogWarning("Resolved '{Title}' to MAL id {MalId} but could not fetch it", title, resolution.MalId);
+            _logger.LogWarning("Resolved a title to MAL id {MalId} but could not fetch it", resolution.MalId);
             result.Source = AnimeMatchSource.Unavailable;
             result.Anime = resolution.Preview;
             response.MalBudgetExhausted = true;

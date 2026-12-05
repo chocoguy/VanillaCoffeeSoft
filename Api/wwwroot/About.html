@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>About | VanillaCoffeeSoft</title>
+    <link rel="stylesheet" href="css/site.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css"
+        integrity="sha512-QeR2VH+lsBE5LSAe1Q5EnTBbe7XTBubt8dG93Y7gidSgdMCr8nVqKcfKAMyN96SV8KDbZVTDXChatu5G2KQGzg=="
+        crossorigin="anonymous" referrerpolicy="no-referrer">
+
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+<link rel="manifest" href="/site.webmanifest">
+
+
+    <!-- START SEO -->
+    <!-- Open Graph -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="VanillaCoffeeSoft">
+    <meta property="og:title" content="About">
+    <meta property="og:description" content="About VanillaCoffeeSoft">
+    <meta property="og:url" content="https://vanillacoffeesoft.net/About.html">
+    <meta property="og:image" content="https://vanillacoffeesoft.net/Assets/Logo.png">
+    <meta property="og:image:width" content="300">
+    <meta property="og:image:height" content="289">
+    <meta property="og:image:alt" content="VanillaCoffeeSoft logo">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="About">
+    <meta name="twitter:description" content="About VanillaCoffeeSoft">
+    <meta name="twitter:image" content="https://vanillacoffeesoft.net/Assets/Logo.png">
+
+    <!-- Accent color for the Discord embed bar -->
+    <meta name="theme-color" content="#099078">
+
+    <!-- Misc -->
+    <meta name="description" content="About VanillaCoffeeSoft">
+    <link rel="canonical" href="https://vanillacoffeesoft.net/About.html">
+    <!-- END SEO -->
+</head>
+<body>
+
+<main class="fourby3Wrapper">
+    <div class="bg-gold-weave">
+                    <nav class="main-nav">
+                <a href="index.html" title="Home">
+                    <img alt="VanillaCoffeeSoft home" src="Assets/Logo.png" height="100px" />
+                </a>
+                <a href="Apps.html" title="Apps">
+                    <div class="link-parallelogram">
+                        <div class="link-parallelogram-flex">
+                            <img alt="Apps" src="Assets/apps.png" height="50px" />
+                            <!-- <p>Apps</p> -->
+                        </div>
+                    </div>
+                </a>
+                <a href="Api.html" title="Api">
+                    <div class="link-parallelogram">
+                        <div class="link-parallelogram-flex">
+                            <img alt="Api" src="Assets/api.png" height="50px" />
+                            <!-- <p>Api</p> -->
+                        </div>
+                    </div>
+                </a>
+                <a href="About.html" title="About">
+                    <div class="link-parallelogram">
+                        <div class="link-parallelogram-flex">
+                            <img alt="About" src="Assets/about.png" height="50px" />
+                            <!-- <p>About</p> -->
+                        </div>
+                    </div>
+                </a>
+            </nav>
+
+
+            <div class="main-content">
+                <div class="main-header">
+                    <h1 style="font-size: 1.17em">About</h1>
+                </div>
+
+                <p>This website holds a collection of game ports and apps that I made and that I like</p>
+                <p>I don't know what to put here</p>
+                <p>You can contact me at this email:  <a href="mailto:chocoguy@mailfence.com">chocoguy@mailfence.com</a> </p>
+
+
+
+
+
+
+
+            </div>
+
+    </div>
+
+        <footer class="footer" style="color: black">
+            <small id="version">September 19, 2026  Version: 1.0</small>
+            <br />
+            <small>Disclaimer: No game assets/ROM's/ISO's are included in any of the game ports. You still need a super TOTALLY LEGIT 100% copy of your own game 😊</small>
+        </footer>
+
+</main>
+
+
+<script>
+    fetch('/api/version')
+        .then(res => res.ok ? res.json() : Promise.reject())
+        .then(v => { document.getElementById('version').textContent = v; })
+        .catch(() => { document.getElementById('version').textContent = ''; });
+</script>
+
+</body>
+</html>

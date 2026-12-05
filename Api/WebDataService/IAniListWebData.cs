@@ -139,7 +139,7 @@ public class AniListWebData : IAniListWebData
 
             if (!res.IsSuccessStatusCode)
             {
-                _logger.LogWarning("AniList search for '{Query}' returned {StatusCode}", query, res.StatusCode);
+                _logger.LogWarning("AniList search returned {StatusCode}", res.StatusCode);
                 return AniListCandidates.Failed();
             }
 
@@ -147,8 +147,8 @@ public class AniListWebData : IAniListWebData
 
             if (payload?.errors is { Count: > 0 })
             {
-                _logger.LogWarning("AniList reported {Count} error(s) for '{Query}': {Messages}",
-                    payload.errors.Count, query,
+                _logger.LogWarning("AniList reported {Count} error(s): {Messages}",
+                    payload.errors.Count,
                     string.Join("; ", payload.errors.Take(3).Select(e => e.message)));
             }
 
@@ -171,7 +171,7 @@ public class AniListWebData : IAniListWebData
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "AniList search failed for '{Query}'", query);
+            _logger.LogError(ex, "AniList search failed");
             return AniListCandidates.Failed();
         }
     }

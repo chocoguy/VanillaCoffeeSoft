@@ -3,91 +3,101 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>VanillaCoffeeSoft</title>
+    <title>VanillaCoffeeSoft - Apps and Native game ports for Mac and Apple TV</title>
     <link rel="stylesheet" href="css/site.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/7.3.1/css/all.min.css" integrity="sha512-QeR2VH+lsBE5LSAe1Q5EnTBbe7XTBubt8dG93Y7gidSgdMCr8nVqKcfKAMyN96SV8KDbZVTDXChatu5G2KQGzg==" crossorigin="anonymous" referrerpolicy="no-referrer">
+
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+<link rel="manifest" href="/site.webmanifest">
+
+
+    <!-- START SEO -->
+    <!-- Open Graph -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="VanillaCoffeeSoft">
+    <meta property="og:title" content="VanillaCoffeeSoft - I make apps that i like">
+    <meta property="og:description" content="Apps and Native ports of classic games to macOS, iOS and Apple TV, plus free APIs. Open source, made by VanillaCoffeeSoft.">
+    <meta property="og:url" content="https://vanillacoffeesoft.net/">
+    <meta property="og:image" content="https://vanillacoffeesoft.net/Assets/Logo.png">
+    <meta property="og:image:width" content="300">
+    <meta property="og:image:height" content="289">
+    <meta property="og:image:alt" content="VanillaCoffeeSoft logo">
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="VanillaCoffeeSoft - I make apps that i like">
+    <meta name="twitter:description" content="Apps and Native ports of classic games to macOS, iOS and Apple TV, plus free APIs. Open source, made by VanillaCoffeeSoft.">
+    <meta name="twitter:image" content="https://vanillacoffeesoft.net/Assets/Logo.png">
+
+    <!-- Accent color for the Discord embed bar -->
+    <meta name="theme-color" content="#099078">
+
+    <!-- Misc -->
+    <meta name="description" content="Apps and Native ports of classic games to macOS, iOS and Apple TV, plus free APIs. Open source, made by VanillaCoffeeSoft.">
+    <link rel="canonical" href="https://vanillacoffeesoft.net/">
+    <!-- END SEO -->
 </head>
 <body>
-    <main>
-        <h1>VanillaCoffeeSoft</h1>
-        <p class="tagline">Anime, trains, and rewards — one backend</p>
+    <main class="fourby3Wrapper">
+       <div class="bg-clouds">
 
-        <section>
-            <h2>AniTrak <span class="hint">/api/AniTrak</span></h2>
-            <p class="hint">Routes marked 🔒 require <code>?password=</code>.</p>
-            <ul>
-                <li><code>GET Anime/{id}</code> — anime by internal id</li>
-                <li><code>GET Anime/search?q=</code> 🔒 — local, then AniList, then MAL</li>
-                <li><code>GET Anime/search/forceweb?q=</code> 🔒 — skip the local database, ask the web</li>
-                <li><code>POST Anime/search/batch</code> 🔒 — resolve up to 100 titles, syncing new ones</li>
-                <li><code>GET Anime/seasonal</code> — current season</li>
-                <li><code>GET Anime/{malId}/sync</code> 🔒 — fetch from MAL and store</li>
-                <li><code>GET Anime/{malId}/recommendations</code> 🔒</li>
-                <li><code>GET Anime/{malId}/related</code> 🔒</li>
-                <li><code>GET Anime/{malId}/pictures</code> 🔒</li>
-            </ul>
-        </section>
 
-        <section>
-            <h2>BlueTrains <span class="hint">/api/BlueTrains</span></h2>
-            <p class="hint">Metra schedules and realtime. Dates name a service day.</p>
-            <ul>
-                <li><code>GET Train/{trainId}?date=</code> — one run with every stop</li>
-                <li><code>GET Train/{lineId}/{day}</code> — every train on a line that day</li>
-                <li><code>GET TrainStation/{id}</code> — station</li>
-                <li><code>GET TrainStation/Line/{lineId}</code> — stations on a line</li>
-                <li><code>GET Line/{lineId}</code> — line</li>
-                <li><code>GET Line/All</code> — all lines</li>
-                <li><code>GET Advisory/{advisoryId}</code> — advisory</li>
-                <li><code>GET Advisory/All</code> — all active advisories</li>
-                <li><code>GET Advisory/Line/{lineId}</code> — advisories for a line</li>
-                <li><code>GET Advisory/System</code> — systemwide advisories</li>
-                <li><code>GET Advisory/TrainNumber/{n}</code> — advisories mentioning a run</li>
-            </ul>
-            <h3>Live</h3>
-            <ul>
-                <li><code>GET Train/{trainId}/Live?date=</code> — predictions for one run</li>
-                <li><code>GET TrainStation/{id}/Live?limit=</code> — departure board</li>
-                <li><code>GET Line/{lineId}/Live</code> — every tracked train on a line</li>
-                <li><code>GET Live/Positions</code> — where trains are right now</li>
-                <li><code>GET Line/{lineId}/Positions</code> — positions, one line</li>
-                <li><code>GET Live/Status</code> — feed health and staleness</li>
-            </ul>
-        </section>
+        <nav class="main-nav">
+            <a href="index.html" title="Home">
+                <img alt="VanillaCoffeeSoft home" src="Assets/Logo.png" height="100px" />
+            </a>
+            <a href="Apps.html" title="Apps">
+            <div class="link-parallelogram">
+                <div class="link-parallelogram-flex">
+                <img alt="Apps" src="Assets/apps.png" height="50px" />
+                <!-- <p>Apps</p> -->
+                </div>
+            </div>    
+            </a>
+            <a href="Api.html" title="Api">
+            <div class="link-parallelogram">
+                <div class="link-parallelogram-flex">
+                <img alt="Api" src="Assets/api.png" height="50px" />
+                <!-- <p>Api</p> -->
+                </div>
+            </div>  
+            </a>
+            <a href="About.html" title="About">
+            <div class="link-parallelogram">
+                <div class="link-parallelogram-flex">
+                <img alt="About" src="Assets/about.png" height="50px" />
+                <!-- <p>About</p> -->
+                </div>
+            </div>  
+            </a>
+        </nav>
+        
+        <div class="landingLogo">
+            <div>
+            <img alt="VanillaCoffeeSoft" src="Assets/LogoText.png" height="140px" />
+            <br />
+            </div>
+        </div>
 
-        <section>
-            <h2>WindyPoints <span class="hint">/api/WindyPoints</span></h2>
-            <ul>
-                <li><code>GET CreditCard/{cardId}</code> — card</li>
-                <li><code>GET CreditCard/search?q=</code> — search cards</li>
-                <li><code>GET CreditCard/{cardId}/cashbackrates</code> — cashback rates</li>
-                <li><code>GET CreditCard/{cardId}/pointrates</code> — point rates</li>
-                <li><code>GET Issuers</code> — all issuers</li>
-                <li><code>GET Networks</code> — all networks</li>
-                <li><code>GET Merchants</code> — all merchants</li>
-                <li><code>GET SpendCategories</code> — all spend categories</li>
-            </ul>
-        </section>
+ 
 
-        <section>
-            <h2>Notes</h2>
-            <ul>
-                <li>Dates are RFC 3339 UTC (<code>2026-07-06T00:00:00Z</code>).</li>
-                <li>60 requests per minute per IP; over that returns <code>429</code>.</li>
-                <li><code>404</code> means the parent is unknown; <code>[]</code> means it has nothing right now.</li>
-                <li><code>GET /api/version</code> — version probe.</li>
-            </ul>
-        </section>
 
-        <footer>
-            <span id="version">…</span>
+        <footer class="footer" style="color: black">
+            <small id="version">September 19, 2026  Version: 1.0</small>
+            <br />
+            <small>Disclaimer: No game assets/ROM's/ISO's are included in any of the game ports. You still need a super TOTALLY LEGIT 100% copy of your own game 😊</small>
         </footer>
+       </div>
     </main>
 
     <script>
-        fetch('/api/version')
-            .then(res => res.ok ? res.json() : Promise.reject())
-            .then(v => { document.getElementById('version').textContent = v; })
-            .catch(() => { document.getElementById('version').textContent = ''; });
+         fetch('/api/version')
+             .then(res => res.ok ? res.json() : Promise.reject())
+             .then(v => { document.getElementById('version').textContent = v; })
+             .catch(() => { document.getElementById('version').textContent = ''; });
     </script>
 </body>
 </html>

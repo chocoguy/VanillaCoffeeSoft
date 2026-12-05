@@ -44,9 +44,9 @@ builder.Services.AddScoped<IAniListWebData, AniListWebData>();
 builder.Services.AddScoped<IAnimeTitleResolver, AnimeTitleResolver>();
 builder.Services.AddHostedService<StaleRecordSyncService>();
 builder.Services.AddHostedService<SeasonalSyncService>();
-builder.Services.AddHostedService<BlueTrainsStaticSyncService>();
-builder.Services.AddHostedService<BlueTrainsRealtimeSyncService>();
-builder.Services.AddHostedService<BlueTrainsRetentionService>();
+//builder.Services.AddHostedService<BlueTrainsStaticSyncService>();
+//builder.Services.AddHostedService<BlueTrainsRealtimeSyncService>();
+//builder.Services.AddHostedService<BlueTrainsRetentionService>();
 
 builder.Services.AddOpenApi();
 builder.Services.AddControllers()
@@ -135,19 +135,26 @@ builder.Services.AddKeyedSingleton<IUpstreamRequestGate>("anilist", (sp, _) =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    // Only API routes are limited; pages, images, css, etc. are never throttled.
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = 60,
-                Window = TimeSpan.FromMinutes(1),
-                QueueLimit = 0
-            }));
+        context.Request.Path.StartsWithSegments("/api")
+            ? RateLimitPartition.GetFixedWindowLimiter(
+                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 60,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0
+                })
+            : RateLimitPartition.GetNoLimiter("static"));
 });
 
 
 var app = builder.Build();
+
+//Runs before app.Run() so no hosted service or request holds a connection to the database yet.
+var journalMode = app.Services.GetRequiredService<IAniTrakDbConnectionFactory>().EnsureRollbackJournal();
+app.Logger.LogInformation("VanillaCoffeeSoft database journal mode: {JournalMode}", journalMode);
 
 app.UseForwardedHeaders(new ForwardedHeadersOptions
 {
@@ -158,6 +165,7 @@ app.UseRateLimiter();
 
 // Landing page: "/" serves wwwroot/index.html
 app.UseDefaultFiles();
+app.UseHttpsRedirection();
 app.UseStaticFiles();
 
 
@@ -166,8 +174,8 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-app.UseHttpsRedirection();
+
 app.MapControllers();
-app.MapGet("/api/version", () => Results.Ok("VCS Api Version: " + systemVersion));
+app.MapGet("/api/version", () => Results.Ok("VCS Api Version: " + systemVersion + " Released November 28, 2026"));
 
 app.Run();

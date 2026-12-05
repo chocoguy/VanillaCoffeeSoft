@@ -55,7 +55,7 @@ public class AniTrakController : ControllerBase
     //Local first, then AniList, then MAL search
     //AniList gives us good search results, This route writes no data
     [HttpGet("Anime/search")]
-    public async Task<ActionResult<IEnumerable<Anime>>> SearchAnime(string password, string? q = null, int page = 1, int pageSize = 20, CancellationToken ct = default)
+    public async Task<ActionResult<IEnumerable<Anime>>> SearchAnime([FromHeader(Name = "X-Sync-Password")] string? password, string? q = null, int page = 1, int pageSize = 20, CancellationToken ct = default)
     {
         try
         {
@@ -72,40 +72,40 @@ public class AniTrakController : ControllerBase
 
             if (anime != null && anime.Any())
             {
-                _logger.LogInformation($"Found {anime.Count()} anime for query '{q}' locally");
+                _logger.LogInformation($"Found {anime.Count()} anime locally");
                 return Ok(anime);
             }
             
             if (string.IsNullOrWhiteSpace(q))
                 return Ok(Array.Empty<Anime>());
 
-            _logger.LogInformation($"Could not find anime for query '{q}' locally, using AniList...");
+            _logger.LogInformation($"Could not find anime locally, using AniList...");
             var aniListResults = await _aniList.SearchPageAsync(q, page, pageSize, ct);
 
             if (aniListResults.Outcome == AniListOutcome.Found)
             {
                 var resolved = AniListDataHelper.ToAnime(aniListResults.Media);
-                _logger.LogInformation($"Found {resolved.Count} anime for query '{q}' via AniList");
+                _logger.LogInformation($"Found {resolved.Count} anime via AniList");
                 return Ok(resolved);
             }
 
-            _logger.LogInformation($"AniList returned {aniListResults.Outcome} for query '{q}', falling back to MAL...");
+            _logger.LogInformation($"AniList returned {aniListResults.Outcome}, falling back to MAL...");
             var malAnime = await _malWebData.GetMALAnimeSearch(q, pageSize, (Math.Max(1, page) - 1) * pageSize, ct);
 
             if (malAnime == null)
             {
                 if (aniListResults.Outcome == AniListOutcome.NoMatch)
                 {
-                    _logger.LogInformation($"No anime for query '{q}'");
+                    _logger.LogInformation("No anime found");
                     return Ok(Array.Empty<Anime>());
                 }
 
-                _logger.LogWarning($"Both AniList and MAL failed for query '{q}'");
+                _logger.LogWarning($"Both AniList and MAL failed");
                 return Problem();
             }
 
             var translatedAnime = MalDataHelper.MalAnimeSearchToDbAnimeSearch(malAnime);
-            _logger.LogInformation($"Found {translatedAnime.Count()} anime for query '{q}' via MAL");
+            _logger.LogInformation($"Found {translatedAnime.Count()} anime via MAL");
             return Ok(translatedAnime);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -122,7 +122,7 @@ public class AniTrakController : ControllerBase
     [HttpPost("Anime/search/batch")]
     public async Task<ActionResult<BatchAnimeSearchResponse>> SearchAnimeBatch(
         [FromBody] BatchAnimeSearchRequest request,
-        [FromQuery] string password,
+        [FromHeader(Name = "X-Sync-Password")] string? password,
         CancellationToken ct)
     {
         try
@@ -159,7 +159,7 @@ public class AniTrakController : ControllerBase
     
     //Like the regular search route, but the local DB is never used
     [HttpGet("Anime/search/forceweb")]
-    public async Task<ActionResult<IEnumerable<Anime>>> SearchAnimeForceWeb(string password, string? q = null, int page = 1, int pageSize = 20, CancellationToken ct = default)
+    public async Task<ActionResult<IEnumerable<Anime>>> SearchAnimeForceWeb([FromHeader(Name = "X-Sync-Password")] string? password, string? q = null, int page = 1, int pageSize = 20, CancellationToken ct = default)
     {
         try
         {
@@ -180,12 +180,12 @@ public class AniTrakController : ControllerBase
             if (aniListResults.Outcome == AniListOutcome.Found)
             {
                 var resolved = AniListDataHelper.ToAnime(aniListResults.Media);
-                _logger.LogInformation($"Found {resolved.Count} anime for query '{q}' via AniList");
+                _logger.LogInformation($"Found {resolved.Count} anime via AniList");
                 Response.Headers["X-Resolved-Via"] = "AniList";
                 return Ok(resolved);
             }
 
-            _logger.LogInformation($"AniList returned {aniListResults.Outcome} for query '{q}', falling back to MAL...");
+            _logger.LogInformation($"AniList returned {aniListResults.Outcome}, falling back to MAL...");
             
             var malAnime = await _malWebData.GetMALAnimeSearch(q, pageSize, (Math.Max(1, page) - 1) * pageSize, ct);
 
@@ -193,17 +193,17 @@ public class AniTrakController : ControllerBase
             {
                 if (aniListResults.Outcome == AniListOutcome.NoMatch)
                 {
-                    _logger.LogInformation($"No anime for query '{q}'");
+                    _logger.LogInformation("No anime found");
                     Response.Headers["X-Resolved-Via"] = "AniList";
                     return Ok(Array.Empty<Anime>());
                 }
 
-                _logger.LogWarning($"Both AniList and MAL failed for query '{q}'");
+                _logger.LogWarning($"Both AniList and MAL failed");
                 return Problem();
             }
 
             var translatedAnime = MalDataHelper.MalAnimeSearchToDbAnimeSearch(malAnime);
-            _logger.LogInformation($"Found {translatedAnime.Count()} anime for query '{q}' via MAL");
+            _logger.LogInformation($"Found {translatedAnime.Count()} anime via MAL");
             Response.Headers["X-Resolved-Via"] = "MalSearch";
             return Ok(translatedAnime);
         }
@@ -253,7 +253,7 @@ public class AniTrakController : ControllerBase
     }
 
     [HttpGet("Anime/{malId}/sync")]
-    public async Task<ActionResult<int>> SyncToDB(int malId, string password)
+    public async Task<ActionResult<int>> SyncToDB(int malId, [FromHeader(Name = "X-Sync-Password")] string? password)
     {
         try
         {
@@ -292,7 +292,7 @@ public class AniTrakController : ControllerBase
     }
 
     [HttpGet("Anime/{malId}/recommendations")]
-    public async Task<ActionResult<IEnumerable<ParsedReccomendedAnime>>> GetRecommendations(int malId, string password)
+    public async Task<ActionResult<IEnumerable<ParsedReccomendedAnime>>> GetRecommendations(int malId, [FromHeader(Name = "X-Sync-Password")] string? password)
     {
         try
         {
@@ -322,7 +322,7 @@ public class AniTrakController : ControllerBase
     }
 
     [HttpGet("Anime/{malId}/related")]
-    public async Task<ActionResult<IEnumerable<ParsedRelatedAnime>>> GetRelatedAnime(int malId, string password)
+    public async Task<ActionResult<IEnumerable<ParsedRelatedAnime>>> GetRelatedAnime(int malId, [FromHeader(Name = "X-Sync-Password")] string? password)
     {
         try
         {
@@ -352,7 +352,7 @@ public class AniTrakController : ControllerBase
     }
 
     [HttpGet("Anime/{malId}/pictures")]
-    public async Task<ActionResult<IEnumerable<string>>> GetPictures(int malId, string password)
+    public async Task<ActionResult<IEnumerable<string>>> GetPictures(int malId, [FromHeader(Name = "X-Sync-Password")] string? password)
     {
         try
         {

@@ -64,7 +64,7 @@ public class MalWebData : IMalWebData
 
         return await GetAsync<MAL_Anime_Search>(
             $"anime?q={Uri.EscapeDataString(query ?? string.Empty)}&limit={pageSize}&offset={skip}&fields={SearchFields}",
-            $"search for '{query}'",
+            "search",
             ct);
     }
 
@@ -74,7 +74,7 @@ public class MalWebData : IMalWebData
 
         if (trimmed.Length < MinSearchLength)
         {
-            _logger.LogInformation("MAL top-hit skipped for '{Title}': shorter than {Min} characters", trimmed, MinSearchLength);
+            _logger.LogInformation("MAL top-hit skipped: title shorter than {Min} characters", MinSearchLength);
             return new MalTopHit(null, MalLookupOutcome.NoMatch, RequestMade: false);
         }
 
